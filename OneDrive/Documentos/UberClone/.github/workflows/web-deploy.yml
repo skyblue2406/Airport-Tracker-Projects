@@ -1,0 +1,64 @@
+name: Web Deploy
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to deploy to'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - staging
+          - production
+
+jobs:
+  deploy:
+    name: Deploy Website
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment || 'production' }}
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '18'
+
+    - name: Install dependencies
+      run: |
+        cd website
+        npm ci || npm install
+
+    - name: Optimize assets
+      run: |
+        cd website
+        # Minify CSS if not already minified
+        if [ ! -f styles.min.css ] || [ styles.css -nt styles.min.css ]; then
+          npx clean-css-cli styles.css -o styles.min.css
+        fi
+        # Minify JS if not already minified
+        if [ ! -f script.min.js ] || [ script.js -nt script.min.js ]; then
+          npx uglify-js script.js -o script.min.js
+        fi
+
+    - name: Deploy to GitHub Pages
+      if: ${{ github.event.inputs.environment == 'staging' || github.event.inputs.environment == '' }}
+      uses: JamesIves/github-pages-deploy-action@v4
+      with:
+        folder: website
+        branch: gh-pages
+
+    - name: Deploy to Production Server
+      if: ${{ github.event.inputs.environment == 'production' }}
+      uses: SamKirkland/FTP-Deploy-Action@v4.3.4
+      with:
+        server: ${{ secrets.FTP_SERVER }}
+        username: ${{ secrets.FTP_USERNAME }}
+        password: ${{ secrets.FTP_PASSWORD }}
+        local-dir: ./website/
+        server-dir: ${{ secrets.FTP_SERVER_DIR }}

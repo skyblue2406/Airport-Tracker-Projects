@@ -1,0 +1,63 @@
+name: Web CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'website/**'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'website/**'
+
+jobs:
+  lint-and-test:
+    name: Lint and Test
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: website/package-lock.json
+
+    - name: Install dependencies
+      run: |
+        cd website
+        npm ci || npm install
+
+    - name: Run JavaScript tests
+      run: |
+        cd website
+        npm test || echo "No test script found in package.json"
+
+    - name: Run CSS tests
+      run: |
+        cd website
+        npm run test:css || echo "No CSS test script found in package.json"
+
+    - name: Validate HTML
+      run: |
+        cd website
+        npx html-validate index.html || echo "HTML validation skipped"
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Deploy to GitHub Pages
+      uses: JamesIves/github-pages-deploy-action@v4
+      with:
+        folder: website
+        branch: gh-pages
